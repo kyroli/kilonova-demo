@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <link rel="preconnect" href="https://wsrv.nl">
+    <title>Kilonova - Personal Startpage</title>
+
+    <script src="./shim.js"></script>
+    <script>
+      const saved = localStorage.getItem('nav_theme');
+      if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.classList.add('dark');
+      }
+    </script>
+    <style>
+      :root:not([data-ready]) {
+        color-scheme: light;
+        background-color: oklch(96.7% 0.001 286.4);
+        &.dark {
+          color-scheme: dark;
+          background-color: oklch(14.1% 0.005 285.8);
+        }
+        #kilonova-demo-pill {
+          visibility: hidden;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module">
+      const upstream = new URL('/', location.origin);
+      const resolve = (url) => new URL(url, upstream).href;
+
+      try {
+        const res = await fetch(upstream.href, { cache: 'no-cache' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+        const entryScripts = [...doc.querySelectorAll('script[type="module"][src]')];
+        const stylesheets = [];
+
+        for (const el of doc.querySelectorAll(
+          'link[rel="icon"], link[rel="stylesheet"], link[rel="modulepreload"]'
+        )) {
+          const href = el.getAttribute('href');
+          if (!href) continue;
+
+          const link = document.createElement('link');
+          for (const { name, value } of el.attributes) {
+            link.setAttribute(name, name === 'href' ? resolve(href) : value);
+          }
+
+          if (link.rel === 'stylesheet') {
+            stylesheets.push(
+              new Promise((done) => {
+                link.addEventListener('load', done, { once: true });
+                link.addEventListener('error', done, { once: true });
+              })
+            );
+          }
+          document.head.append(link);
+        }
+
+        for (const el of entryScripts) {
+          const src = el.getAttribute('src');
+          if (!src) continue;
+
+          const preload = document.createElement('link');
+          preload.rel = 'modulepreload';
+          preload.href = resolve(src);
+          if (el.hasAttribute('crossorigin')) {
+            preload.setAttribute('crossorigin', el.getAttribute('crossorigin') ?? '');
+          }
+          document.head.append(preload);
+        }
+
+        await Promise.all(stylesheets);
+        document.documentElement.dataset.ready = '';
+
+        for (const el of entryScripts) {
+          const src = el.getAttribute('src');
+          if (!src) continue;
+
+          const script = document.createElement('script');
+          for (const { name, value } of el.attributes) {
+            script.setAttribute(name, name === 'src' ? resolve(src) : value);
+          }
+          document.head.append(script);
+        }
+      } catch (err) {
+        console.error('Failed to load Kilonova demo:', err);
+        const app = document.getElementById('app');
+        if (app) {
+          const msg = navigator.language.toLowerCase().startsWith('zh')
+            ? '加载演示失败，请刷新重试。'
+            : 'Failed to load demo. Please refresh to retry.';
+          app.style.cssText =
+            'display:grid;place-items:center;min-height:100dvh;font:600 14px/1.5 system-ui,sans-serif;';
+          app.textContent = msg;
+        }
+      }
+    </script>
+  </body>
+</html>
